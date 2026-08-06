@@ -1,0 +1,15 @@
+{
+  "name": "exemplos-puppeteer-video",
+  "version": "1.0.0",
+  "description": "Grava uma sessao do Puppeteer em MP4, com pasta de videos e limpeza por retencao",
+  "main": "servidor.js",
+  "scripts": {
+    "start": "node servidor.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "express": "^5.1.0",
+    "puppeteer": "^24.10.2",
+    "puppeteer-screen-recorder": "^3.0.6"
+  }
+}

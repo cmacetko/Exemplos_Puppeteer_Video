@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gravando uma sessao do Puppeteer em MP4</title>
+<style>
+  :root { --tinta: #1b1f23; --fundo: #f6f7f9; --teal: #0f766e; --borda: #d8dde3; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px 20px; font: 16px/1.6 system-ui, sans-serif;
+         color: var(--tinta); background: var(--fundo); }
+  main { max-width: 860px; margin: 0 auto; }
+  h1 { font-size: 26px; margin: 0 0 8px; }
+  p.sub { margin: 0 0 28px; color: #55606b; }
+  section { background: #fff; border: 1px solid var(--borda); border-radius: 12px;
+            padding: 20px; margin-bottom: 20px; }
+  h2 { font-size: 18px; margin: 0 0 12px; }
+  button { font: 600 15px system-ui; padding: 10px 18px; border-radius: 8px;
+           border: 1px solid var(--teal); background: var(--teal); color: #fff;
+           cursor: pointer; margin: 0 8px 8px 0; }
+  button.alt { background: #fff; color: var(--teal); }
+  button:disabled { opacity: .5; cursor: default; }
+  pre { background: #1b1f23; color: #d6deeb; padding: 14px; border-radius: 8px;
+        overflow-x: auto; font-size: 13px; margin: 12px 0 0; }
+  ul { margin: 12px 0 0; padding-left: 0; list-style: none; }
+  li { border-top: 1px solid var(--borda); padding: 10px 0; display: flex;
+       justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  a { color: var(--teal); }
+  small { color: #55606b; }
+  video { width: 100%; border-radius: 8px; margin-top: 12px; background: #000; }
+</style>
+</head>
+<body>
+<main>
+
+  <h1>Gravando uma sessao do Puppeteer em MP4</h1>
+  <p class="sub">Cada botao roda uma sessao de verdade no Chrome headless e grava o resultado.</p>
+
+  <section>
+    <h2>1. Gravar uma sessao</h2>
+    <p>O roteiro navega, muda a cor da pagina e escreve uma caixa na tela — movimento
+       suficiente para o video provar que gravou a sessao, e nao um quadro parado.</p>
+    <button id="btDemo">Gravar sessao normal</button>
+    <button id="btFalha" class="alt">Gravar sessao que falha no meio</button>
+    <pre id="saida">Aguardando...</pre>
+  </section>
+
+  <section>
+    <h2>2. Videos gravados</h2>
+    <p>A sessao que falha tambem aparece aqui: o <code>finally</code> fechou o MP4
+       antes de o erro subir.</p>
+    <button id="btLista" class="alt">Atualizar lista</button>
+    <ul id="lista"></ul>
+    <video id="player" controls hidden></video>
+  </section>
+
+  <section>
+    <h2>3. Limpeza por retencao</h2>
+    <p>Remove os <code>.mp4</code> mais velhos que N dias. Use <strong>0 dias</strong>
+       para apagar tudo e ver a rotina funcionando agora.</p>
+    <button id="btLimpar" class="alt">Limpar com 0 dias</button>
+    <pre id="saidaLimpeza">Aguardando...</pre>
+  </section>
+
+</main>
+
+<script>
+const $ = function (id) { return document.getElementById(id); };
+
+function Formatar(Bytes) {
+  return (Bytes / 1024).toFixed(0) + " KB";
+}
+
+async function Gravar(Quebrar) {
+  $("btDemo").disabled = true;
+  $("btFalha").disabled = true;
+  $("saida").textContent = "Gravando... (abre o Chrome headless, leva alguns segundos)";
+
+  try {
+    const Resposta = await fetch("/gravar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ quebrar: Quebrar })
+    });
+    const Dados = await Resposta.json();
+
+    $("saida").textContent =
+      "videoValido: " + Dados.videoValido + "\n" +
+      "arquivo: " + (Dados.arquivo || "(nenhum)") + "\n" +
+      "erro do roteiro: " + (Dados.erro || "(nenhum)");
+
+    Listar();
+  } catch (err) {
+    $("saida").textContent = "Falhou: " + err.message;
+  }
+
+  $("btDemo").disabled = false;
+  $("btFalha").disabled = false;
+}
+
+async function Listar() {
+  const Videos = await (await fetch("/lista")).json();
+  const Lista = $("lista");
+  Lista.innerHTML = "";
+
+  if (Videos.length === 0) {
+    Lista.innerHTML = "<li><small>Nenhum video ainda.</small></li>";
+    return;
+  }
+
+  Videos.forEach(function (V) {
+    const Li = document.createElement("li");
+    const Info = document.createElement("span");
+    Info.innerHTML = "<strong>" + V.nome + "</strong><br><small>" + Formatar(V.tamanho) + "</small>";
+    const Bt = document.createElement("button");
+    Bt.textContent = "Assistir";
+    Bt.className = "alt";
+    Bt.onclick = function () {
+      const P = $("player");
+      P.src = "/videos/" + V.nome;
+      P.hidden = false;
+      P.play();
+    };
+    Li.appendChild(Info);
+    Li.appendChild(Bt);
+    Lista.appendChild(Li);
+  });
+}
+
+$("btDemo").onclick = function () { Gravar(false); };
+$("btFalha").onclick = function () { Gravar(true); };
+$("btLista").onclick = Listar;
+
+$("btLimpar").onclick = async function () {
+  $("saidaLimpeza").textContent = "Limpando...";
+  const Dados = await (await fetch("/limpar", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ dias: 0 })
+  })).json();
+  $("saidaLimpeza").textContent = "Videos removidos: " + Dados.removidos;
+  $("player").hidden = true;
+  Listar();
+};
+
+Listar();
+</script>
+</body>
+</html>
